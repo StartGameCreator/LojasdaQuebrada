@@ -1,4 +1,4 @@
-# O código do backend vive em ./backend (fonte). O Laravel completo é montado em ./app pelo bootstrap.
+# O pacote Laravel integrado é montado em /var/www/app.
 services:
   db:
     image: mysql:8.4

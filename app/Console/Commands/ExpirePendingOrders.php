@@ -20,16 +20,10 @@ class ExpirePendingOrders extends Command
         Order::where('status', OrderStatus::Pending->value)
             ->whereNotNull('expires_at')
             ->where('expires_at', '<', now())
-            ->with('items')
-            ->each(function (Order $order) use ($orders, &$count) {
-                // Pagamento aprovado cujo webhook ainda não chegou não deve ser cancelado.
-                if ($order->payments()->where('status', 'approved')->exists()) {
-                    $orders->markPaid($order);
-
-                    return;
+            ->eachById(function (Order $order) use ($orders, &$count) {
+                if ($orders->expire($order)) {
+                    $count++;
                 }
-                $orders->cancel($order, 'Pagamento não realizado no prazo', notify: 'buyer');
-                $count++;
             });
 
         $this->info("{$count} pedido(s) expirado(s).");

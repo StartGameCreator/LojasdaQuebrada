@@ -23,17 +23,18 @@ class OrderService
      */
     public function transition(Order $order, OrderStatus $to, array $extra = []): Order
     {
-        if (! in_array($to, $order->status->allowedNext($order->delivery_method), true)) {
-            throw ValidationException::withMessages([
-                'status' => "Não é possível mudar de \"{$order->status->label()}\" para \"{$to->label()}\".",
-            ]);
-        }
-
         if ($to === OrderStatus::Cancelled) {
             return $this->cancel($order, $extra['cancel_reason'] ?? 'Cancelado pelo vendedor', notify: 'buyer');
         }
 
         $updated = DB::transaction(function () use ($order, $to, $extra) {
+            $order = Order::query()->lockForUpdate()->findOrFail($order->id);
+            if (! in_array($to, $order->status->allowedNext($order->delivery_method), true)) {
+                throw ValidationException::withMessages([
+                    'status' => "Não é possível mudar de {$order->status->label()} para {$to->label()}.",
+                ]);
+            }
+
             $attributes = ['status' => $to];
 
             if ($to === OrderStatus::OutForDelivery) {
@@ -65,45 +66,78 @@ class OrderService
     /** Confirmação automática de pagamento online (webhook). Idempotente. */
     public function markPaid(Order $order): Order
     {
-        if ($order->status === OrderStatus::Pending) {
-            $order->update(['status' => OrderStatus::Paid, 'expires_at' => null]);
-            $this->notifier->orderPaid($order);
+        $changed = Order::whereKey($order->id)->where('status', OrderStatus::Pending->value)
+            ->update(['status' => OrderStatus::Paid->value, 'expires_at' => null]);
+
+        $order->refresh();
+        if ($changed) {
+            DB::afterCommit(fn () => $this->notifier->orderPaid($order));
         }
 
         return $order;
     }
 
-    /** Cancela devolvendo estoque, liberando o cupom e estornando pagamento online aprovado. */
-    /** @param 'buyer'|'seller'|null $notify quem deve ser avisado do cancelamento (null = ninguém) */
-    public function cancel(Order $order, string $reason, ?string $notify = null): Order
+    /** @param 'buyer'|'seller'|null $notify */
+    public function cancel(Order $order, string $reason, ?string $notify = null, bool $byBuyer = false): Order
     {
-        $order = DB::transaction(function () use ($order, $reason) {
-            foreach ($order->items as $item) {
-                Product::whereKey($item->product_id)->increment('stock', $item->quantity);
+        return DB::transaction(function () use ($order, $reason, $notify, $byBuyer) {
+            $order = Order::query()->lockForUpdate()->findOrFail($order->id);
+            $allowed = $byBuyer
+                ? in_array($order->status, [OrderStatus::Pending, OrderStatus::Paid], true)
+                : in_array(OrderStatus::Cancelled, $order->status->allowedNext($order->delivery_method), true);
 
-                if ($item->variant_id) {
-                    ProductVariant::whereKey($item->variant_id)->increment('stock', $item->quantity);
-                }
+            if (! $allowed) {
+                throw ValidationException::withMessages(['status' => 'Este pedido não pode mais ser cancelado.']);
             }
 
-            if ($order->coupon_id) {
-                Coupon::whereKey($order->coupon_id)->where('used_count', '>', 0)->decrement('used_count');
-            }
-
-            // Cobranças ainda em aberto deixam de valer.
-            $order->payments()->where('status', 'pending')->update(['status' => 'cancelled']);
-
-            $order->update(['status' => OrderStatus::Cancelled, 'cancel_reason' => $reason, 'expires_at' => null]);
-
-            return $order;
+            return $this->cancelLocked($order, $reason, $notify);
         });
+    }
+
+    public function expire(Order $order): bool
+    {
+        return DB::transaction(function () use ($order) {
+            $order = Order::query()->lockForUpdate()->findOrFail($order->id);
+            if ($order->status !== OrderStatus::Pending || ! $order->expires_at?->isPast()) {
+                return false;
+            }
+
+            if ($order->payments()->where('status', 'approved')->exists()) {
+                $this->markPaid($order);
+
+                return false;
+            }
+
+            $this->cancelLocked($order, 'Pagamento não realizado no prazo', 'buyer');
+
+            return true;
+        });
+    }
+
+    /** O pedido é carregado com lock pelo chamador antes de aplicar os efeitos. */
+    private function cancelLocked(Order $order, string $reason, ?string $notify): Order
+    {
+        foreach ($order->items as $item) {
+            Product::whereKey($item->product_id)->increment('stock', $item->quantity);
+
+            if ($item->variant_id) {
+                ProductVariant::whereKey($item->variant_id)->increment('stock', $item->quantity);
+            }
+        }
+
+        if ($order->coupon_id) {
+            Coupon::whereKey($order->coupon_id)->where('used_count', '>', 0)->decrement('used_count');
+        }
+
+        $order->payments()->where('status', 'pending')->update(['status' => 'cancelled']);
+        $order->update(['status' => OrderStatus::Cancelled, 'cancel_reason' => $reason, 'expires_at' => null]);
 
         if ($order->payments()->where('status', 'approved')->exists()) {
-            RefundPayment::dispatch($order);
+            RefundPayment::dispatch($order)->afterCommit();
         }
 
         if ($notify) {
-            $this->notifier->orderCancelled($order, $notify);
+            DB::afterCommit(fn () => $this->notifier->orderCancelled($order, $notify));
         }
 
         return $order;

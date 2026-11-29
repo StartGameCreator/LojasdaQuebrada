@@ -116,7 +116,7 @@ class Product extends Model
             ->whereNotNull('stores.lat')
             ->select('products.*')
             ->selectRaw("{$haversine} as distance_km", [$lat, $lng, $lat])
-            ->whereRaw("{$haversine} <= ?", [$lat, $lng, $lat, $radiusKm])
+            ->whereRaw("{$haversine} <= CAST(? AS DECIMAL(10, 4))", [$lat, $lng, $lat, $radiusKm])
             ->orderBy('distance_km');
     }
 }

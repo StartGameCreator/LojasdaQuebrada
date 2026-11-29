@@ -179,9 +179,8 @@ class OrderController extends Controller
     public function cancel(Request $request, Order $order): JsonResponse
     {
         Gate::authorize('buy', $order);
-        abort_unless(in_array($order->status, [OrderStatus::Pending, OrderStatus::Paid], true), 422, 'Este pedido não pode mais ser cancelado.');
 
-        return response()->json($this->orders->cancel($order, 'Cancelado pelo comprador', notify: 'seller'));
+        return response()->json($this->orders->cancel($order, 'Cancelado pelo comprador', notify: 'seller', byBuyer: true));
     }
 
     /** POST /api/stores/{store}/coupons/validate — prévia do desconto no carrinho. */

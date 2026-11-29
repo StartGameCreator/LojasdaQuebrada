@@ -44,7 +44,7 @@ it('lets the master manage any store but not ordinary users', function () {
     // Policy bypass: o Master edita o anúncio de qualquer loja pelo registro.
     expect(\Illuminate\Support\Facades\Gate::forUser($master)->allows('manage', $product))->toBeTrue();
 
-    Sanctum::actingAs($product->store->user);
+    Sanctum::actingAs($product->store->owner);
     $this->getJson('/api/admin/overview')->assertForbidden();
 });
 

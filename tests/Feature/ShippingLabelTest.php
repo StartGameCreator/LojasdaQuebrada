@@ -22,7 +22,7 @@ function orderFor(Product $product, string $status = 'preparing'): Order
 it('returns label data and stamps the order as printed', function () {
     $product = Product::factory()->create();
     $order = orderFor($product);
-    Sanctum::actingAs($product->store->user);
+    Sanctum::actingAs($product->store->owner);
 
     $res = $this->postJson('/api/seller/orders/labels', ['ids' => [$order->id]])->assertOk();
 
@@ -36,7 +36,7 @@ it('returns label data and stamps the order as printed', function () {
 it('refuses labels for unpaid or cancelled orders', function () {
     $product = Product::factory()->create();
     $pending = orderFor($product, 'pending');
-    Sanctum::actingAs($product->store->user);
+    Sanctum::actingAs($product->store->owner);
 
     $this->postJson('/api/seller/orders/labels', ['ids' => [$pending->id]])->assertStatus(422);
     expect($pending->fresh()->label_printed_at)->toBeNull();
@@ -44,7 +44,7 @@ it('refuses labels for unpaid or cancelled orders', function () {
 
 it('forbids printing labels for another store order', function () {
     $order = orderFor(Product::factory()->create());
-    Sanctum::actingAs(Product::factory()->create()->store->user);
+    Sanctum::actingAs(Product::factory()->create()->store->owner);
 
     $this->postJson('/api/seller/orders/labels', ['ids' => [$order->id]])->assertForbidden();
 });
