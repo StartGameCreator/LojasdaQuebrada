@@ -2,6 +2,13 @@
 
 Marketplace local inspirado no Mercado Livre. **Laravel 13** (API, Sanctum com tokens Bearer) + **React 18/TypeScript/Vite**, com integrações ERP (Bling, Tiny), pagamentos Mercado Pago (Pix/cartão), variações, mensagens pós-venda, notas fiscais, relatórios CSV, etiquetas de envio 10x15, notificações, tema claro/escuro estilo Windows 11.
 
+## Documentação
+
+- [Guia geral do projeto](GUIA-GERAL.md) — perfis, arquitetura, fluxos, API, instalação e operação.
+- [Como rodar](COMO-RODAR.md) — integração ao Laravel e execução local.
+- [Banco de dados](docs/BANCO-DE-DADOS.md) — tabelas e campos.
+- [Auditoria técnica](docs/AUDITORIA-TECNICA.md) e [relatório de correções](docs/RELATORIO-CORRECOES.md) — achados, validações e pendências.
+
 ## Estrutura (única, padrão Laravel)
 ```
 app/ bootstrap/ config/ database/ routes/ tests/   ← backend na RAIZ (não existe mais backend/)
