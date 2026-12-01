@@ -83,7 +83,7 @@ class ErpConnectionController extends Controller
 
         return response()->json([
             'connection' => $connection->loadCount('logs'),
-            'message' => 'LojanaRua ativado. O catálogo do ERP está sendo sincronizado e o convite de acesso ao ERP foi enviado ao seu e-mail.',
+            'message' => 'LojanaRua ativado. O catálogo do ERP está sendo sincronizado. Na primeira ativação, o convite para entrar no ERP chega no e-mail do dono da loja.',
         ], 201);
     }
 
