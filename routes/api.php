@@ -146,6 +146,7 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::get('/providers', [ErpConnectionController::class, 'providers']);
             Route::get('/connections', [ErpConnectionController::class, 'index']);
             Route::post('/connections', [ErpConnectionController::class, 'store']);
+            Route::post('/lojanarua/connect', [ErpConnectionController::class, 'connectLojaNaRua'])->middleware('throttle:6,1');
             Route::post('/connections/{connection}/sync', [ErpConnectionController::class, 'sync']);
             Route::get('/connections/{connection}/logs', [ErpConnectionController::class, 'logs']);
             Route::delete('/connections/{connection}', [ErpConnectionController::class, 'destroy']);

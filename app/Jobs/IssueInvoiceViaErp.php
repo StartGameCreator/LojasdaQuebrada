@@ -21,14 +21,14 @@ class IssueInvoiceViaErp implements ShouldQueue
     public int $tries = 2;
     public int $timeout = 120;
 
-    public function __construct(public Order $order, public ErpConnection $connection) {}
+    public function __construct(public Order $order, public ErpConnection $erpConnection) {}
 
     public function handle(ErpManager $manager): void
     {
-        $provider = $manager->for($this->connection);
+        $provider = $manager->for($this->erpConnection);
 
         if (! $provider instanceof IssuesInvoices) {
-            throw new \RuntimeException("O ERP {$this->connection->provider} não emite nota fiscal por aqui.");
+            throw new \RuntimeException("O ERP {$this->erpConnection->provider} não emite nota fiscal por aqui.");
         }
 
         $data = $provider->generateInvoice((string) $this->order->external_id);
@@ -52,7 +52,7 @@ class IssueInvoiceViaErp implements ShouldQueue
 
         app(\App\Services\Notifier::class)->invoiceIssued($this->order);
 
-        $this->connection->log('invoice', 'success', "Nota do pedido #{$this->order->id} emitida", ['number' => $data['number']]);
+        $this->erpConnection->log('invoice', 'success', "Nota do pedido #{$this->order->id} emitida", ['number' => $data['number']]);
     }
 
     public function failed(Throwable $e): void
@@ -61,7 +61,7 @@ class IssueInvoiceViaErp implements ShouldQueue
             ['order_id' => $this->order->id],
             ['source' => 'erp', 'status' => 'error', 'error' => mb_substr($e->getMessage(), 0, 500)],
         );
-        $this->connection->log('invoice', 'error', "Pedido #{$this->order->id}: {$e->getMessage()}");
+        $this->erpConnection->log('invoice', 'error', "Pedido #{$this->order->id}: {$e->getMessage()}");
     }
 
     private function download(?string $url, string $path): ?string

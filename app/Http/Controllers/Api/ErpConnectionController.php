@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Jobs\SyncErpProducts;
 use App\Models\ErpConnection;
 use App\Services\Erp\ErpManager;
+use App\Services\Erp\Exceptions\ErpException;
+use App\Services\Erp\LojaNaRuaConnector;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -38,7 +40,8 @@ class ErpConnectionController extends Controller
         $store = $this->sellerStore($request);
 
         $data = $request->validate([
-            'provider' => ['required', Rule::in($this->manager->availableProviders())],
+            // LojanaRua não aceita token colado: a conexão é criada pelo botão "Ativar" (connectLojaNaRua).
+            'provider' => ['required', Rule::in(array_diff($this->manager->availableProviders(), ['lojanarua']))],
             'credentials' => ['required', 'array'],
         ]);
 
@@ -57,6 +60,30 @@ class ErpConnectionController extends Controller
             'connection' => $connection->loadCount('logs'),
             'webhook_url' => url("/api/webhooks/erp/{$connection->provider}/{$connection->id}"),
             'webhook_secret' => $connection->settings['webhook_secret'],
+        ], 201);
+    }
+
+    /**
+     * POST /api/erp/lojanarua/connect — ativa o ERP oficial: cria (ou reconecta) a empresa da loja no
+     * LojanaRua e começa a sincronizar o catálogo. Opcional: { tax_id: CPF/CNPJ, legal_name }.
+     */
+    public function connectLojaNaRua(Request $request, LojaNaRuaConnector $connector): JsonResponse
+    {
+        $store = $this->sellerStore($request);
+        $data = $request->validate([
+            'tax_id' => ['nullable', 'string', 'regex:/^\D*(\d\D*){11}$|^\D*(\d\D*){14}$/'],
+            'legal_name' => ['nullable', 'string', 'max:200'],
+        ]);
+
+        try {
+            $connection = $connector->connect($store, $data['tax_id'] ?? null, $data['legal_name'] ?? null);
+        } catch (ErpException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+
+        return response()->json([
+            'connection' => $connection->loadCount('logs'),
+            'message' => 'LojanaRua ativado. O catálogo do ERP está sendo sincronizado e o convite de acesso ao ERP foi enviado ao seu e-mail.',
         ], 201);
     }
 

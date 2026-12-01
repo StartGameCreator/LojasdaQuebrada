@@ -56,6 +56,15 @@ export default function Integrations() {
     },
   });
 
+  // LojanaRua: ERP oficial, ativado com um clique (a empresa é criada lá automaticamente).
+  const [taxId, setTaxId] = useState('');
+  const official = connections.data?.find((c) => c.provider === 'lojanarua');
+  const activateOfficial = useMutation({
+    mutationFn: async () =>
+      (await api.post<{ message: string }>('/seller/erp/lojanarua/connect', taxId.trim() ? { tax_id: taxId.trim() } : {})).data,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['erp-connections'] }),
+  });
+
   const sync = useMutation({
     mutationFn: (id: number) => api.post(`/seller/erp/connections/${id}/sync`),
   });
@@ -78,6 +87,40 @@ export default function Integrations() {
       {oauthResult === 'connected' && <p className="badge">Bling conectado com sucesso! Agora é só sincronizar os produtos.</p>}
       {oauthResult === 'error' && <p className="error">Não foi possível conectar o Bling. Tente novamente.</p>}
 
+      <div className="box">
+        <h2>LojanaRua — ERP oficial do Lojas da Quebrada</h2>
+        <p className="muted small">
+          Estoque, pedidos, financeiro e nota fiscal num só lugar. Ao ativar, criamos a sua empresa no LojanaRua,
+          seus produtos de lá passam a aparecer aqui e cada venda daqui vira um pedido lá, reservando o estoque.
+          Você recebe por e-mail o convite para entrar no ERP.
+        </p>
+        {official?.status === 'active' ? (
+          <p className="badge">Ativo. Cadastre e ajuste produtos e estoque no LojanaRua: eles são atualizados aqui sozinhos.</p>
+        ) : (
+          <div className="form">
+            <input
+              placeholder="CPF ou CNPJ da loja (opcional, necessário para emitir nota)"
+              value={taxId}
+              onChange={(e) => setTaxId(e.target.value)}
+              inputMode="numeric"
+            />
+            <button type="button" onClick={() => activateOfficial.mutate()} disabled={activateOfficial.isPending}>
+              {activateOfficial.isPending ? 'Ativando…' : official ? 'Tentar ativar de novo' : 'Ativar o LojanaRua'}
+            </button>
+          </div>
+        )}
+        {activateOfficial.isSuccess && <p className="small">{activateOfficial.data.message}</p>}
+        {activateOfficial.isError && <p className="error">{errorMessage(activateOfficial.error, 'Não foi possível ativar o LojanaRua.')}</p>}
+        {official && (
+          <p className="small">
+            <a href={import.meta.env.VITE_LOJANARUA_URL ?? 'https://lojanarua.com.br'} target="_blank" rel="noreferrer">
+              Abrir o LojanaRua
+            </a>
+          </p>
+        )}
+      </div>
+
+      <h2>Outros ERPs</h2>
       <form className="box form" onSubmit={onSubmit}>
         <label>
           ERP:{' '}
@@ -153,7 +196,7 @@ export default function Integrations() {
               Remover
             </button>
           </div>
-          {c.settings?.webhook_secret && (
+          {c.settings?.webhook_secret && c.provider !== 'lojanarua' && (
             <details className="small">
               <summary>Dados do webhook (configure no seu ERP)</summary>
               <p>

@@ -15,7 +15,7 @@ class SyncErpProducts implements ShouldQueue
     public int $tries = 3;
     public int $timeout = 600;
 
-    public function __construct(public ErpConnection $connection) {}
+    public function __construct(public ErpConnection $erpConnection) {}
 
     public function backoff(): array
     {
@@ -24,14 +24,14 @@ class SyncErpProducts implements ShouldQueue
 
     public function handle(ProductSyncService $service): void
     {
-        $stats = $service->syncAll($this->connection);
+        $stats = $service->syncAll($this->erpConnection);
 
-        $this->connection->log('products', 'success', 'Sincronização concluída', $stats);
+        $this->erpConnection->log('products', 'success', 'Sincronização concluída', $stats);
     }
 
     public function failed(Throwable $e): void
     {
-        $this->connection->update(['status' => 'error']);
-        $this->connection->log('products', 'error', $e->getMessage());
+        $this->erpConnection->update(['status' => 'error']);
+        $this->erpConnection->log('products', 'error', $e->getMessage());
     }
 }

@@ -140,6 +140,11 @@ class OrderService
             DB::afterCommit(fn () => $this->notifier->orderCancelled($order, $notify));
         }
 
+        // ERPs que aceitam cancelamento (ex.: LojanaRua) liberam a reserva de estoque lá.
+        $order->store->erpConnections()->where('status', 'active')->get()
+            ->filter(fn ($conn) => is_subclass_of((string) config("erp.providers.{$conn->provider}"), \App\Services\Erp\Contracts\CancelsOrders::class))
+            ->each(fn ($conn) => \App\Jobs\CancelOrderInErp::dispatch($order, $conn)->afterCommit());
+
         return $order;
     }
 

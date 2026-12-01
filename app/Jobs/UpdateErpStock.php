@@ -16,7 +16,7 @@ class UpdateErpStock implements ShouldQueue
 
     public int $tries = 5;
 
-    public function __construct(public Product $product, public ErpConnection $connection) {}
+    public function __construct(public Product $product, public ErpConnection $erpConnection) {}
 
     public function backoff(): array
     {
@@ -25,13 +25,13 @@ class UpdateErpStock implements ShouldQueue
 
     public function handle(ErpManager $manager): void
     {
-        $manager->for($this->connection)->updateStock($this->product->external_id, $this->product->stock);
+        $manager->for($this->erpConnection)->updateStock($this->product->external_id, $this->product->stock);
 
-        $this->connection->log('stock', 'success', "Estoque de \"{$this->product->title}\" → {$this->product->stock}");
+        $this->erpConnection->log('stock', 'success', "Estoque de \"{$this->product->title}\" → {$this->product->stock}");
     }
 
     public function failed(Throwable $e): void
     {
-        $this->connection->log('stock', 'error', "{$this->product->title}: {$e->getMessage()}");
+        $this->erpConnection->log('stock', 'error', "{$this->product->title}: {$e->getMessage()}");
     }
 }

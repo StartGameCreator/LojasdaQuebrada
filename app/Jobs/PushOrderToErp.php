@@ -15,7 +15,7 @@ class PushOrderToErp implements ShouldQueue
 
     public int $tries = 5;
 
-    public function __construct(public Order $order, public ErpConnection $connection) {}
+    public function __construct(public Order $order, public ErpConnection $erpConnection) {}
 
     public function backoff(): array
     {
@@ -24,14 +24,19 @@ class PushOrderToErp implements ShouldQueue
 
     public function handle(ErpManager $manager): void
     {
-        $externalId = $manager->for($this->connection)->pushOrder($this->order);
+        // Cancelado antes do envio (ex.: pagamento expirou com a fila atrasada): não cria pedido no ERP.
+        if ($this->order->fresh()?->status === \App\Enums\OrderStatus::Cancelled) {
+            return;
+        }
+
+        $externalId = $manager->for($this->erpConnection)->pushOrder($this->order);
 
         $this->order->update(['external_id' => $externalId]);
-        $this->connection->log('order', 'success', "Pedido #{$this->order->id} enviado", ['external_id' => $externalId]);
+        $this->erpConnection->log('order', 'success', "Pedido #{$this->order->id} enviado", ['external_id' => $externalId]);
     }
 
     public function failed(Throwable $e): void
     {
-        $this->connection->log('order', 'error', "Pedido #{$this->order->id}: {$e->getMessage()}");
+        $this->erpConnection->log('order', 'error', "Pedido #{$this->order->id}: {$e->getMessage()}");
     }
 }
